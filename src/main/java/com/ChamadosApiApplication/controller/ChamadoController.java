@@ -1,128 +1,88 @@
 package com.ChamadosApiApplication.controller;
 
-import com.ChamadosApiApplication.model.Chamado;
-import com.ChamadosApiApplication.model.Prioridade;
-import com.ChamadosApiApplication.model.StatusChamado;
-import com.ChamadosApiApplication.dto.NovoChamadoRequest;
+import com.ChamadosApiApplication.dto.ApiErrorResponse;
+import com.ChamadosApiApplication.dto.ChamadoRequest;
+import com.ChamadosApiApplication.dto.ChamadoResponse;
+import com.ChamadosApiApplication.service.ChamadoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Map;
-import java.util.Locale;
 import java.net.URI;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/chamados")
 public class ChamadoController {
 
-    private final List<Chamado> chamados = new ArrayList<>();
-    private final AtomicLong proximoId = new AtomicLong(10);
-    public ChamadoController() {
-        carregarChamadosIniciais();
-    }
+    private final ChamadoService service;
 
-    private void carregarChamadosIniciais() {
-        chamados.add(new Chamado(1L, "Computador não liga", "Ana Souza", "Financeiro",
-                Prioridade.ALTA, StatusChamado.ABERTO));
-        chamados.add(new Chamado(2L, "Impressora sem conexão", "Carlos Mendes", "RH",
-                Prioridade.MEDIA, StatusChamado.EM_ANDAMENTO));
-        chamados.add(new Chamado(3L, "Acesso ao sistema bloqueado", "Juliana Lima", "TI",
-                Prioridade.ALTA, StatusChamado.EM_ANDAMENTO));
-        chamados.add(new Chamado(4L, "Internet lenta no setor", "Pedro Alves", "Comercial",
-                Prioridade.MEDIA, StatusChamado.ABERTO));
-        chamados.add(new Chamado(5L, "Instalação do pacote Office", "Mariana Costa", "Administrativo",
-                Prioridade.BAIXA, StatusChamado.RESOLVIDO));
-        chamados.add(new Chamado(6L, "Monitor com tela piscando", "Roberto Dias", "Financeiro",
-                Prioridade.MEDIA, StatusChamado.RESOLVIDO));
-        chamados.add(new Chamado(7L, "Falha no acesso ao e-mail", "Fernanda Rocha", "RH",
-                Prioridade.ALTA, StatusChamado.RESOLVIDO));
-        chamados.add(new Chamado(8L, "Teclado não funciona", "Lucas Oliveira", "TI",
-                Prioridade.BAIXA, StatusChamado.ABERTO));
-        chamados.add(new Chamado(9L, "Sistema financeiro indisponível", "Beatriz Santos", "Financeiro",
-                Prioridade.ALTA, StatusChamado.ABERTO));
-        chamados.add(new Chamado(10L, "Configuração de impressora", "Diego Martins", "Comercial",
-                Prioridade.BAIXA, StatusChamado.EM_ANDAMENTO));
+    public ChamadoController(ChamadoService service) {
+        this.service = service;
     }
 
     @Operation(
             summary = "Listar todos os chamados",
-            description = "Retorna a lista completa de chamados cadastrados."
+            description = "Retorna todos os chamados. Também permite combinar os filtros "
+                    + "opcionais setor, prioridade e texto (busca parcial no título)."
     )
     @ApiResponse(
             responseCode = "200",
             description = "Lista de chamados retornada com sucesso",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            name = "Lista de chamados",
-                            value = """
-                        [
-                            {
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    name = "Lista de chamados",
+                    value = """
+                            [
+                              {
                                 "id": 1,
                                 "titulo": "Computador não liga",
                                 "solicitante": "Ana Souza",
                                 "setor": "Financeiro",
                                 "prioridade": "ALTA",
                                 "status": "ABERTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 2,
                                 "titulo": "Impressora sem conexão",
                                 "solicitante": "Carlos Mendes",
                                 "setor": "RH",
                                 "prioridade": "MEDIA",
                                 "status": "EM_ANDAMENTO"
-                            }
-                        ]
-                        """
-                    )
+                              }
+                            ]
+                            """
+            ))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "Prioridade inválida",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"Prioridade inválida. Use BAIXA, MEDIA ou ALTA.\"}")
             )
     )
     @GetMapping
-    public ResponseEntity<?> listarTodos(
-            @RequestParam(required = false) String setor,
-            @RequestParam(required = false) String prioridade,
-            @RequestParam(required = false) String texto
+    public List<ChamadoResponse> listarTodos(
+            @RequestParam(name = "setor", required = false) String setor,
+            @RequestParam(name = "prioridade", required = false) String prioridade,
+            @RequestParam(name = "texto", required = false) String texto
     ) {
-        Prioridade prioridadeFiltro = null;
-
-        if (prioridade != null && !prioridade.isBlank()) {
-            prioridadeFiltro = converterPrioridade(prioridade);
-
-            if (prioridadeFiltro == null) {
-                return ResponseEntity.badRequest().body(
-                        Map.of("erro", "Prioridade inválida. Use BAIXA, MEDIA ou ALTA.")
-                );
-            }
-        }
-
-        final Prioridade prioridadeFinal = prioridadeFiltro;
-
-        List<Chamado> resultado = chamados.stream()
-                .filter(chamado ->
-                        setor == null || setor.isBlank()
-                                || chamado.setor().equalsIgnoreCase(setor.trim())
-                )
-                .filter(chamado ->
-                        prioridadeFinal == null
-                                || chamado.prioridade() == prioridadeFinal
-                )
-                .filter(chamado ->
-                        texto == null || texto.isBlank()
-                                || chamado.titulo().toLowerCase(Locale.ROOT)
-                                .contains(texto.trim().toLowerCase(Locale.ROOT))
-                )
-                .toList();
-
-        return ResponseEntity.ok(resultado);
+        return service.listarTodos(setor, prioridade, texto);
     }
 
     @Operation(
@@ -132,72 +92,67 @@ public class ChamadoController {
     @ApiResponse(
             responseCode = "200",
             description = "Chamado encontrado",
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            {
+                              "id": 1,
+                              "titulo": "Computador não liga",
+                              "solicitante": "Ana Souza",
+                              "setor": "Financeiro",
+                              "prioridade": "ALTA",
+                              "status": "ABERTO"
+                            }
+                            """
+            ))
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "Chamado não encontrado",
             content = @Content(
                     mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        {
-                            "id": 1,
-                            "titulo": "Computador não liga",
-                            "solicitante": "Ana Souza",
-                            "setor": "Financeiro",
-                            "prioridade": "ALTA",
-                            "status": "ABERTO"
-                        }
-                        """
-                    )
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"Chamado com ID 999 não encontrado.\"}")
             )
     )
-    @ApiResponse(responseCode = "404", description = "Chamado não encontrado")
     @GetMapping("/{id}")
-    public ResponseEntity<?> buscarPorId(@PathVariable Long id) {
-        return chamados.stream()
-                .filter(chamado -> chamado.id().equals(id))
-                .findFirst()
-                .<ResponseEntity<?>>map(ResponseEntity::ok)
-                .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND)
-                        .body(Map.of("erro", "Chamado com ID " + id + " não encontrado.")));
+    public ChamadoResponse buscarPorId(@PathVariable Long id) {
+        return service.buscarPorId(id);
     }
 
     @Operation(
             summary = "Filtrar chamados por setor",
-            description = "Retorna os chamados pertencentes ao setor informado."
+            description = "Retorna os chamados pertencentes ao setor informado. "
+                    + "A comparação não diferencia letras maiúsculas e minúsculas."
     )
     @ApiResponse(
             responseCode = "200",
             description = "Chamados filtrados por setor",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        [
-                            {
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            [
+                              {
                                 "id": 1,
                                 "titulo": "Computador não liga",
                                 "solicitante": "Ana Souza",
                                 "setor": "Financeiro",
                                 "prioridade": "ALTA",
                                 "status": "ABERTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 6,
                                 "titulo": "Monitor com tela piscando",
                                 "solicitante": "Roberto Dias",
                                 "setor": "Financeiro",
                                 "prioridade": "MEDIA",
                                 "status": "RESOLVIDO"
-                            }
-                        ]
-                        """
-                    )
-            )
+                              }
+                            ]
+                            """
+            ))
     )
     @GetMapping("/setor")
-    public List<Chamado> filtrarPorSetor(@RequestParam String nome) {
-        String termo = nome.trim();
-        return chamados.stream()
-                .filter(chamado -> chamado.setor().equalsIgnoreCase(termo))
-                .toList();
+    public List<ChamadoResponse> filtrarPorSetor(@RequestParam(name = "nome") String nome) {
+        return service.filtrarPorSetor(nome);
     }
 
     @Operation(
@@ -207,87 +162,81 @@ public class ChamadoController {
     @ApiResponse(
             responseCode = "200",
             description = "Chamados filtrados por prioridade",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        [
-                            {
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            [
+                              {
                                 "id": 1,
                                 "titulo": "Computador não liga",
                                 "solicitante": "Ana Souza",
                                 "setor": "Financeiro",
                                 "prioridade": "ALTA",
                                 "status": "ABERTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 3,
                                 "titulo": "Acesso ao sistema bloqueado",
                                 "solicitante": "Juliana Lima",
                                 "setor": "TI",
                                 "prioridade": "ALTA",
                                 "status": "EM_ANDAMENTO"
-                            }
-                        ]
-                        """
-                    )
+                              }
+                            ]
+                            """
+            ))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "Prioridade inválida",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"Prioridade inválida. Use BAIXA, MEDIA ou ALTA.\"}")
             )
     )
-    @ApiResponse(responseCode = "400", description = "Prioridade inválida")
     @GetMapping("/prioridade")
-    public ResponseEntity<?> filtrarPorPrioridade(@RequestParam String nivel) {
-        Prioridade prioridade = converterPrioridade(nivel);
-
-        if (prioridade == null) {
-            return ResponseEntity.badRequest().body(
-                    Map.of("erro", "Prioridade inválida. Use BAIXA, MEDIA ou ALTA."));
-        }
-
-        List<Chamado> resultado = chamados.stream()
-                .filter(chamado -> chamado.prioridade() == prioridade)
-                .toList();
-        return ResponseEntity.ok(resultado);
+    public List<ChamadoResponse> filtrarPorPrioridade(
+            @RequestParam(name = "nivel") String nivel
+    ) {
+        return service.filtrarPorPrioridade(nivel);
     }
 
     @Operation(
             summary = "Buscar chamados pelo título",
-            description = "Pesquisa chamados cujo título contenha o texto informado."
+            description = "Pesquisa chamados cujo título contenha o texto informado. "
+                    + "A busca não diferencia maiúsculas e minúsculas."
     )
     @ApiResponse(
             responseCode = "200",
             description = "Resultado da pesquisa",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        [
-                            {
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            [
+                              {
                                 "id": 2,
                                 "titulo": "Impressora sem conexão",
                                 "solicitante": "Carlos Mendes",
                                 "setor": "RH",
                                 "prioridade": "MEDIA",
                                 "status": "EM_ANDAMENTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 10,
                                 "titulo": "Configuração de impressora",
                                 "solicitante": "Diego Martins",
                                 "setor": "Comercial",
                                 "prioridade": "BAIXA",
                                 "status": "EM_ANDAMENTO"
-                            }
-                        ]
-                        """
-                    )
-            )
+                              }
+                            ]
+                            """
+            ))
     )
     @GetMapping("/busca")
-    public List<Chamado> buscarPorTitulo(@RequestParam String texto) {
-        String termo = texto.trim().toLowerCase(Locale.ROOT);
-        return chamados.stream()
-                .filter(chamado -> chamado.titulo().toLowerCase(Locale.ROOT).contains(termo))
-                .toList();
+    public List<ChamadoResponse> buscarPorTitulo(
+            @RequestParam(name = "texto") String texto
+    ) {
+        return service.buscarPorTitulo(texto);
     }
 
     @Operation(
@@ -297,187 +246,199 @@ public class ChamadoController {
     @ApiResponse(
             responseCode = "200",
             description = "Lista de chamados críticos",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        [
-                            {
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            [
+                              {
                                 "id": 1,
                                 "titulo": "Computador não liga",
                                 "solicitante": "Ana Souza",
                                 "setor": "Financeiro",
                                 "prioridade": "ALTA",
                                 "status": "ABERTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 3,
                                 "titulo": "Acesso ao sistema bloqueado",
                                 "solicitante": "Juliana Lima",
                                 "setor": "TI",
                                 "prioridade": "ALTA",
                                 "status": "EM_ANDAMENTO"
-                            },
-                            {
+                              },
+                              {
                                 "id": 9,
                                 "titulo": "Sistema financeiro indisponível",
                                 "solicitante": "Beatriz Santos",
                                 "setor": "Financeiro",
                                 "prioridade": "ALTA",
                                 "status": "ABERTO"
-                            }
-                        ]
-                        """
-                    )
-            )
+                              }
+                            ]
+                            """
+            ))
     )
     @GetMapping("/criticos")
-    public List<Chamado> listarCriticos() {
-        return chamados.stream()
-                .filter(chamado -> chamado.prioridade() == Prioridade.ALTA
-                        && chamado.status() != StatusChamado.RESOLVIDO)
-                .toList();
+    public List<ChamadoResponse> listarCriticos() {
+        return service.listarCriticos();
     }
 
     @Operation(
             summary = "Obter resumo dos chamados",
-            description = "Retorna a quantidade de chamados abertos, em andamento, resolvidos e o total."
+            description = "Retorna as quantidades de chamados abertos, em andamento, "
+                    + "resolvidos e o total geral."
     )
     @ApiResponse(
             responseCode = "200",
             description = "Resumo retornado com sucesso",
-            content = @Content(
-                    mediaType = "application/json",
-                    examples = @ExampleObject(
-                            value = """
-                        {
-                            "abertos": 4,
-                            "em_andamento": 3,
-                            "resolvidos": 3,
-                            "total": 10
-                        }
-                        """
-                    )
-            )
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            {
+                              "abertos": 4,
+                              "em_andamento": 3,
+                              "resolvidos": 3,
+                              "total": 10
+                            }
+                            """
+            ))
     )
     @GetMapping("/resumo")
     public Map<String, Long> obterResumo() {
-        long abertos = contarPorStatus(StatusChamado.ABERTO);
-        long emAndamento = contarPorStatus(StatusChamado.EM_ANDAMENTO);
-        long resolvidos = contarPorStatus(StatusChamado.RESOLVIDO);
-
-        return Map.of(
-                "abertos", abertos,
-                "em_andamento", emAndamento,
-                "resolvidos", resolvidos,
-                "total", (long) chamados.size()
-        );
+        return service.obterResumo();
     }
 
     @Operation(
             summary = "Cadastrar novo chamado",
-            description = "Cadastra um chamado. Caso o status não seja informado, será ABERTO."
+            description = "Cadastra um chamado. Caso o status não seja informado, "
+                    + "será utilizado ABERTO. O ID é gerado pelo banco de dados."
+    )
+    @ApiResponse(
+            responseCode = "201",
+            description = "Chamado cadastrado com sucesso",
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            {
+                              "id": 11,
+                              "titulo": "Notebook não inicia",
+                              "solicitante": "Marcos Silva",
+                              "setor": "Suporte",
+                              "prioridade": "ALTA",
+                              "status": "ABERTO"
+                            }
+                            """
+            ))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "Dados inválidos",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"O título é obrigatório.\"}")
+            )
+    )
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            description = "Dados do chamado que será cadastrado",
+            required = true,
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    name = "Cadastro de chamado",
+                    value = """
+                            {
+                              "titulo": "Notebook não inicia",
+                              "solicitante": "Marcos Silva",
+                              "setor": "Suporte",
+                              "prioridade": "ALTA"
+                            }
+                            """
+            ))
     )
     @PostMapping
-    public ResponseEntity<?> cadastrar(
-
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "Dados do chamado que será cadastrado",
-                    required = true,
-                    content = @Content(
-                            mediaType = "application/json",
-                            examples = {
-                                    @ExampleObject(
-                                            name = "Exemplo de chamado",
-                                            summary = "Cadastro de chamado de alta prioridade",
-                                            value = """
-                    {
-                        "titulo": "Computador não liga",
-                        "solicitante": "Ana Souza",
-                        "setor": "Financeiro",
-                        "prioridade": "ALTA",
-                        "status": "ABERTO"
-                    }
-                    """
-                                    )
-                            }
-                    )
-            )
-            @org.springframework.web.bind.annotation.RequestBody
-            NovoChamadoRequest requisicao
+    public ResponseEntity<ChamadoResponse> cadastrar(
+            @RequestBody ChamadoRequest requisicao
     ) {
-        if (requisicao.titulo() == null || requisicao.titulo().isBlank()) {
-            return erroDeValidacao("O título é obrigatório.");
-        }
-
-        if (requisicao.solicitante() == null || requisicao.solicitante().isBlank()) {
-            return erroDeValidacao("O solicitante é obrigatório.");
-        }
-
-        if (requisicao.setor() == null || requisicao.setor().isBlank()) {
-            return erroDeValidacao("O setor é obrigatório.");
-        }
-
-        Prioridade prioridade = converterPrioridade(requisicao.prioridade());
-
-        if (prioridade == null) {
-            return erroDeValidacao("Prioridade inválida. Use BAIXA, MEDIA ou ALTA.");
-        }
-
-        StatusChamado status = StatusChamado.ABERTO;
-
-        if (requisicao.status() != null && !requisicao.status().isBlank()) {
-            status = converterStatus(requisicao.status());
-
-            if (status == null) {
-                return erroDeValidacao(
-                        "Status inválido. Use ABERTO, EM_ANDAMENTO ou RESOLVIDO."
-                );
-            }
-        }
-
-        Chamado novoChamado = new Chamado(
-                proximoId.incrementAndGet(),
-                requisicao.titulo().trim(),
-                requisicao.solicitante().trim(),
-                requisicao.setor().trim(),
-                prioridade,
-                status
-        );
-
-        chamados.add(novoChamado);
-
-        return ResponseEntity
-                .created(URI.create("/chamados/" + novoChamado.id()))
-                .body(novoChamado);
+        ChamadoResponse criado = service.cadastrar(requisicao);
+        URI localizacao = URI.create("/chamados/" + criado.id());
+        return ResponseEntity.created(localizacao).body(criado);
     }
 
-    private long contarPorStatus(StatusChamado status) {
-        return chamados.stream()
-                .filter(chamado -> chamado.status() == status)
-                .count();
+    @Operation(
+            summary = "Atualizar chamado existente",
+            description = "Atualiza os dados de um chamado existente. O ID não é alterado "
+                    + "e nenhum novo registro é criado."
+    )
+    @ApiResponse(
+            responseCode = "200",
+            description = "Chamado atualizado com sucesso",
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            {
+                              "id": 11,
+                              "titulo": "Notebook com falha na inicialização",
+                              "solicitante": "Marcos Silva",
+                              "setor": "Suporte",
+                              "prioridade": "MEDIA",
+                              "status": "EM_ANDAMENTO"
+                            }
+                            """
+            ))
+    )
+    @ApiResponse(
+            responseCode = "400",
+            description = "Dados inválidos",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"O título é obrigatório.\"}")
+            )
+    )
+    @ApiResponse(
+            responseCode = "404",
+            description = "Chamado não encontrado",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"Chamado com ID 999 não encontrado.\"}")
+            )
+    )
+    @io.swagger.v3.oas.annotations.parameters.RequestBody(
+            description = "Novos dados do chamado",
+            required = true,
+            content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                    value = """
+                            {
+                              "titulo": "Notebook com falha na inicialização",
+                              "solicitante": "Marcos Silva",
+                              "setor": "Suporte",
+                              "prioridade": "MEDIA",
+                              "status": "EM_ANDAMENTO"
+                            }
+                            """
+            ))
+    )
+    @PutMapping("/{id}")
+    public ResponseEntity<ChamadoResponse> atualizar(
+            @PathVariable Long id,
+            @RequestBody ChamadoRequest requisicao
+    ) {
+        return ResponseEntity.ok(service.atualizar(id, requisicao));
     }
 
-    private Prioridade converterPrioridade(String valor) {
-        if (valor == null || valor.isBlank()) {
-            return null;
-        }
-        try {
-            return Prioridade.valueOf(valor.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
-    }
-
-    private StatusChamado converterStatus(String valor) {
-        try {
-            return StatusChamado.valueOf(valor.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            return null;
-        }
-    }
-
-    private ResponseEntity<Map<String, String>> erroDeValidacao(String mensagem) {
-        return ResponseEntity.badRequest().body(Map.of("erro", mensagem));
+    @Operation(
+            summary = "Excluir chamado",
+            description = "Remove permanentemente do banco de dados o chamado informado."
+    )
+    @ApiResponse(responseCode = "204", description = "Chamado excluído com sucesso")
+    @ApiResponse(
+            responseCode = "404",
+            description = "Chamado não encontrado",
+            content = @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = ApiErrorResponse.class),
+                    examples = @ExampleObject(value = "{\"erro\":\"Chamado com ID 999 não encontrado.\"}")
+            )
+    )
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> excluir(@PathVariable Long id) {
+        service.excluir(id);
+        return ResponseEntity.status(HttpStatus.NO_CONTENT).build();
     }
 }

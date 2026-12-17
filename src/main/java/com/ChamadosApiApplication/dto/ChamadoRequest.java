@@ -1,11 +1,9 @@
-
 package com.ChamadosApiApplication.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 
-@Schema(description = "Dados necessários para cadastrar um chamado")
-public record NovoChamadoRequest(
-
+@Schema(description = "Dados utilizados para cadastrar ou atualizar um chamado")
+public record ChamadoRequest(
         @Schema(description = "Título do chamado", example = "Computador não liga")
         String titulo,
 
@@ -24,6 +22,5 @@ public record NovoChamadoRequest(
                 requiredMode = Schema.RequiredMode.NOT_REQUIRED
         )
         String status
-
 ) {
 }

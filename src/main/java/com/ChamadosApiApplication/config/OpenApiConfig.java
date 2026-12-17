@@ -18,6 +18,6 @@ public class OpenApiConfig {
                                 "API REST para cadastro, consulta, " +
                                         "pesquisa e gerenciamento de chamados."
                         )
-                        .version("1.0.0"));
+                        .version("2.0.0"));
     }
 }
